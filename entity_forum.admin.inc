@@ -188,7 +188,7 @@ function entity_forum_forum_form($form, &$form_state, $forum = NULL) {
   $form['view_roles'] = array(
     '#type' => 'checkboxes',
     '#title' => t('Roles that may view this forum'),
-    '#description' => t('Leave all unticked to show the forum to every role with the "View private Entity Forums" permission. Tick one or more and only those roles see it, whatever that permission says. Forum administrators always see every forum.'),
+    '#description' => t('Leave all unticked to show the forum to every role with the "View private Entity Forums" permission. Tick one or more and only those roles see it, whatever that permission says. Forum administrators always see every forum, and moderators can read held and reported posts from any forum in the moderation queue.'),
     '#options' => array_map('check_plain', $role_options),
     '#default_value' => array_intersect($view_roles, array_keys($role_options)),
     '#states' => array(
@@ -581,6 +581,12 @@ function entity_forum_topic_form($form, &$form_state, $topic = NULL, $topic_type
   }
   $form_state['topic'] = $topic;
 
+  // Authors reach this form to edit their own topic: they get the title and
+  // the type's fields. Where a topic sits, whether it shows and what it is
+  // attached to are for administrators, or an author could publish a topic
+  // held for moderation, pin it, or move it into a forum they cannot see.
+  $admin = user_access('administer entity forum topic');
+
   // Which kind of topic this is; the type cannot change after creation
   // because the fields belong to it.
   $types = entity_forum_topic_types();
@@ -601,7 +607,7 @@ function entity_forum_topic_form($form, &$form_state, $topic = NULL, $topic_type
       $forum_options[$topic->forum_id] = $current->label();
     }
   }
-  if (empty($forum_options)) {
+  if ($admin && empty($forum_options)) {
     backdrop_set_message(t('No forum takes %type topics yet. Set a forum\'s topic type to %type first.', array(
       '%type' => isset($types[$topic->type]) ? $types[$topic->type]->label : $topic->type,
     )), 'warning');
@@ -620,32 +626,37 @@ function entity_forum_topic_form($form, &$form_state, $topic = NULL, $topic_type
     '#options' => $forum_options,
     '#default_value' => $topic->forum_id,
     '#required' => TRUE,
+    '#access' => $admin,
   );
   $form['sticky'] = array(
     '#type' => 'checkbox',
     '#title' => t('Sticky (listed first in the forum)'),
     '#default_value' => $topic->sticky,
+    '#access' => $admin,
   );
   $form['closed'] = array(
     '#type' => 'checkbox',
     '#title' => t('Closed (no new replies)'),
     '#default_value' => $topic->closed,
+    '#access' => $admin,
   );
   $form['listing'] = array(
     '#type' => 'select',
     '#title' => t('Topic list visibility'),
     '#options' => entity_forum_topic_listing_options(),
     '#default_value' => $topic->listing,
+    '#access' => $admin,
     '#description' => t('"Only to moderators" holds the topic for moderation - the topic page itself also becomes moderator-only. "Not shown" keeps the topic off forum lists but leaves its page viewable (used for e.g. comment threads attached elsewhere).'),
   );
   $form['status'] = array(
     '#type' => 'checkbox',
     '#title' => t('Published'),
     '#default_value' => $topic->status,
+    '#access' => $admin,
   );
 
   $node_default = '';
-  if (!empty($topic->node_id)) {
+  if ($admin && !empty($topic->node_id)) {
     $node_title = db_query('SELECT title FROM {node} WHERE nid = :nid', array(':nid' => $topic->node_id))->fetchField();
     $node_default = ($node_title !== FALSE ? $node_title : t('Unknown content')) . ' [nid:' . $topic->node_id . ']';
   }
@@ -654,6 +665,7 @@ function entity_forum_topic_form($form, &$form_state, $topic = NULL, $topic_type
     '#title' => t('Attached content'),
     '#autocomplete_path' => 'entity-forum/node-autocomplete',
     '#default_value' => $node_default,
+    '#access' => $admin,
     '#maxlength' => 300,
     '#description' => t('Attach this topic to a piece of content as its discussion thread, shown below the content (search by title). Usually combined with "Not shown in the forum topic list". Leave empty for a normal forum topic.'),
   );
@@ -685,6 +697,12 @@ function entity_forum_topic_form($form, &$form_state, $topic = NULL, $topic_type
  * an administrator picks the forum here after the type is decided.
  */
 function entity_forum_topic_form_validate($form, &$form_state) {
+  field_attach_form_validate('entity_forum_topic', $form_state['topic'], $form, $form_state);
+  // The rest checks settings an author is not offered.
+  if (!user_access('administer entity forum topic')) {
+    return;
+  }
+
   $topic = $form_state['topic'];
   if (!empty($form_state['values']['forum_id'])) {
     $forum = entity_load('entity_forum_forum', $form_state['values']['forum_id']);
@@ -735,7 +753,6 @@ function entity_forum_topic_form_validate($form, &$form_state) {
     }
   }
   $form_state['entity_forum_node_id'] = $node_id;
-  field_attach_form_validate('entity_forum_topic', $form_state['topic'], $form, $form_state);
 }
 
 /**
@@ -747,12 +764,15 @@ function entity_forum_topic_form_submit($form, &$form_state) {
 
   $is_new = $topic->isNew();
   $topic->title = $values['title'];
-  $topic->forum_id = (int) $values['forum_id'];
-  $topic->sticky = (int) $values['sticky'];
-  $topic->closed = (int) $values['closed'];
-  $topic->listing = $values['listing'];
-  $topic->status = (int) $values['status'];
-  $topic->node_id = (int) $form_state['entity_forum_node_id'];
+  // Checked here as well as on the form: an author's save never changes these.
+  if (user_access('administer entity forum topic')) {
+    $topic->forum_id = (int) $values['forum_id'];
+    $topic->sticky = (int) $values['sticky'];
+    $topic->closed = (int) $values['closed'];
+    $topic->listing = $values['listing'];
+    $topic->status = (int) $values['status'];
+    $topic->node_id = (int) $form_state['entity_forum_node_id'];
+  }
   $topic->changed = REQUEST_TIME;
   field_attach_submit('entity_forum_topic', $topic, $form, $form_state);
   $topic->save();

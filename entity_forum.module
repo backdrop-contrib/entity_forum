@@ -2189,6 +2189,26 @@ function entity_forum_forum_access($op, $forum = NULL, $account = NULL, $entity_
 }
 
 /**
+ * Whether an account may view a forum, by ID.
+ *
+ * Authors edit and delete their own posts only while they can still see the
+ * forum: someone who loses the role that opened a private forum loses their
+ * way into its posts too.
+ *
+ * @param int $forum_id
+ *   The forum ID.
+ * @param object|null $account
+ *   The user to check; defaults to the current user.
+ *
+ * @return bool
+ *   TRUE when the forum exists and the account may view it.
+ */
+function entity_forum_forum_visible($forum_id, $account = NULL) {
+  $forum = $forum_id ? entity_forum_forum_load($forum_id) : FALSE;
+  return $forum && entity_forum_forum_access('view', $forum, $account);
+}
+
+/**
  * Returns the forum_id a topic or reply belongs to.
  *
  * @param string $type
@@ -2527,7 +2547,8 @@ function entity_forum_topic_access($op, $topic = NULL, $account = NULL, $entity_
       // The own-post check requires a logged-in account: uid 0 posts are
       // orphans/imports, never editable by anonymous visitors.
       return user_access('administer entity forum topic', $account)
-        || ($topic && $account->uid > 0 && $topic->author_uid == $account->uid && user_access('create entity forum topic', $account));
+        || ($topic && $account->uid > 0 && $topic->author_uid == $account->uid && user_access('create entity forum topic', $account)
+          && entity_forum_forum_visible($topic->forum_id, $account));
   }
   return FALSE;
 }
@@ -2568,7 +2589,8 @@ function entity_forum_reply_access($op, $reply = NULL, $account = NULL, $entity_
       // The own-post check requires a logged-in account: uid 0 posts are
       // orphans/imports, never editable by anonymous visitors.
       return user_access('administer entity forum reply', $account)
-        || ($reply && $account->uid > 0 && $reply->author_uid == $account->uid && user_access('create entity forum reply', $account));
+        || ($reply && $account->uid > 0 && $reply->author_uid == $account->uid && user_access('create entity forum reply', $account)
+          && entity_forum_forum_visible($reply->forum_id, $account));
   }
   return FALSE;
 }

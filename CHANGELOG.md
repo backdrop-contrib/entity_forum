@@ -4,7 +4,20 @@ Notable changes per release. The unreleased section accumulates change
 summaries between pushes and doubles as the text for commit / release
 descriptions.
 
-## 1.2.0 (unreleased)
+## 1.1.2 (2026-12-23)
+
+Git tag: `1.x-1.1.2`.
+
+Run update.php after installing (update 1003).
+
+### Fixed
+- Authors editing their own topic were given the administrators' form: they
+  could publish a topic held for moderation, pin or close it, move it to
+  another forum (including a private one they cannot see) or attach it to
+  content. They now get the title, text and fields only; the rest needs
+  "Administer Entity Forum topics".
+- Authors can no longer edit or delete their own posts in a private forum
+  they no longer have access to.
 
 ### Added
 - A private forum can name the roles that may view it ("Roles that may view
