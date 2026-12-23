@@ -4,9 +4,9 @@ Notable changes per release. The unreleased section accumulates change
 summaries between pushes and doubles as the text for commit / release
 descriptions.
 
-## 1.1.2 (2026-12-23)
+## 1.1.1 (2026-12-23)
 
-Git tag: `1.x-1.1.2`.
+Git tag: `1.x-1.1.1`.
 
 Run update.php after installing (update 1003).
 
