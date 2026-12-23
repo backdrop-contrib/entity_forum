@@ -650,12 +650,12 @@ function entity_forum_views_data_alter(&$data) {
 }
 
 /**
- * Whether an account may view private forums.
+ * Whether an account may view private forums that name no roles.
  *
- * THE private-visibility test, the query alter, the forum access callback
- * and the sub-forum lists must all give the same answer, and three inlined
- * copies of the same permission pair is exactly how an access rule drifts.
- * Any new code deciding "may this viewer see a private forum?" calls this.
+ * Only the general permission. A private forum can name its own roles, so
+ * code deciding whether a viewer may see a PARTICULAR forum calls
+ * entity_forum_user_sees_private_forum(), or, to filter a list,
+ * entity_forum_hidden_forum_ids().
  *
  * @param object|null $account
  *   The user to check; defaults to the current user.
@@ -685,6 +685,78 @@ function entity_forum_private_forum_ids() {
     $ids = array_map('intval', db_query("SELECT forum_id FROM {entity_forum_forum} WHERE visibility = 'private'")->fetchCol());
   }
   return $ids;
+}
+
+/**
+ * Turns a forum's stored view_roles value into a list of role names.
+ *
+ * @param string|null $view_roles
+ *   The view_roles column: role machine names separated by commas.
+ *
+ * @return array
+ *   The role machine names; empty when the forum names none.
+ */
+function entity_forum_view_roles($view_roles) {
+  return array_values(array_filter(array_map('trim', explode(',', (string) $view_roles)), 'strlen'));
+}
+
+/**
+ * Whether an account may view one particular private forum.
+ *
+ * THE private-visibility test: the forum access callback, the sub-forum
+ * lists and entity_forum_hidden_forum_ids() (so the Views query alter) all
+ * come here, because inlined copies are how an access rule drifts.
+ *
+ * A forum naming roles is seen by those roles only; 'view private entity
+ * forum' does not open it. Without roles, that permission decides. Forum
+ * administrators see every forum. A named role that has since been deleted
+ * matches nobody, so the forum stays closed instead of falling back to the
+ * wider rule.
+ *
+ * @param string|null $view_roles
+ *   The forum's view_roles value.
+ * @param object|null $account
+ *   The user to check; defaults to the current user.
+ *
+ * @return bool
+ *   TRUE when the account may view the forum.
+ */
+function entity_forum_user_sees_private_forum($view_roles, $account = NULL) {
+  $roles = entity_forum_view_roles($view_roles);
+  if (!$roles) {
+    return entity_forum_user_sees_private($account);
+  }
+  if (!isset($account)) {
+    $account = $GLOBALS['user'];
+  }
+  return user_access('administer entity forum', $account)
+    || (bool) array_intersect($roles, (array) $account->roles);
+}
+
+/**
+ * Returns the IDs of the private forums an account may NOT view.
+ *
+ * What a list has to leave out. Like entity_forum_private_forum_ids(), not
+ * cached beyond the request: it gates access.
+ *
+ * @param object|null $account
+ *   The user to check; defaults to the current user.
+ *
+ * @return array
+ *   Forum IDs, as integers.
+ */
+function entity_forum_hidden_forum_ids($account = NULL) {
+  $forums = &backdrop_static('entity_forum_private_forum_roles');
+  if (!isset($forums)) {
+    $forums = db_query("SELECT forum_id, view_roles FROM {entity_forum_forum} WHERE visibility = 'private'")->fetchAllKeyed();
+  }
+  $hidden = array();
+  foreach ($forums as $forum_id => $view_roles) {
+    if (!entity_forum_user_sees_private_forum($view_roles, $account)) {
+      $hidden[] = (int) $forum_id;
+    }
+  }
+  return $hidden;
 }
 
 /**
@@ -765,9 +837,9 @@ function entity_forum_unlisted_forum_ids_reset() {
  * gate the same content, but a view does not go through them.
  *
  * Private forums: the forums themselves, and the topics and replies in them,
- * are removed for viewers without 'view private entity forum'. This rule has
- * NO opt-out, a view is not a safe place to make an exception to an access
- * gate.
+ * are removed for viewers who may not see that forum
+ * (entity_forum_hidden_forum_ids()). This rule has NO opt-out, a view is not
+ * a safe place to make an exception to an access gate.
  *
  * Listing (forums): a view that filters on 'listed' also loses every forum
  * BENEATH an unlisted one (entity_forum_unlisted_forum_ids()). Without it
@@ -806,14 +878,14 @@ function entity_forum_views_query_alter(&$view, &$query) {
     return;
   }
 
-  $may_see_private = entity_forum_user_sees_private();
+  $hidden_forums = entity_forum_hidden_forum_ids();
 
   // A view listing the FORUMS themselves (e.g. the shipped entity_forum_forums
   // index). Filtered on the forum's own visibility, a private forum is hidden,
   // but its public children are not.
   if ($base === 'entity_forum_forum') {
-    if (!$may_see_private) {
-      $query->add_where(0, 'entity_forum_forum.visibility', 'private', '<>');
+    if ($hidden_forums) {
+      $query->add_where(0, 'entity_forum_forum.forum_id', $hidden_forums, 'NOT IN');
     }
     // The row's own listed flag stays an ordinary, editable view filter; what
     // the module adds is that it takes the forum's descendants with it.
@@ -828,10 +900,8 @@ function entity_forum_views_query_alter(&$view, &$query) {
 
   // Private forums: applied first, and never opted out of. Both base tables
   // carry forum_id, so this needs no join.
-  if (!$may_see_private) {
-    if ($private = entity_forum_private_forum_ids()) {
-      $query->add_where(0, $base . '.forum_id', $private, 'NOT IN');
-    }
+  if ($hidden_forums) {
+    $query->add_where(0, $base . '.forum_id', $hidden_forums, 'NOT IN');
   }
 
   // Restricted topic types: their replies are part of the full topic, so a
@@ -1539,7 +1609,7 @@ function entity_forum_permission() {
     ),
     'view private entity forum' => array(
       'title' => t('View private Entity Forums'),
-      'description' => t('View forums marked as private, and their topics.'),
+      'description' => t('View forums marked as private, and their topics. A private forum that names its own roles is shown to those roles only.'),
     ),
     'create entity forum topic' => array(
       'title' => t('Create Entity Forum topics'),
@@ -2106,7 +2176,7 @@ function entity_forum_forum_access($op, $forum = NULL, $account = NULL, $entity_
   switch ($op) {
     case 'view':
       if ($forum && $forum->visibility === 'private') {
-        return entity_forum_user_sees_private($account);
+        return entity_forum_user_sees_private_forum($forum->view_roles, $account);
       }
       return TRUE;
 
@@ -2204,7 +2274,7 @@ function entity_forum_file_should_be_private($fid) {
  * Access control for forum attachments stored privately: a private:// file
  * used by a forum post is served only when the current user may view at
  * least one of the forums it belongs to (public forums are viewable by
- * everyone; private forums require 'view private entity forum'). Files this
+ * everyone; private forums go by their roles or permission). Files this
  * module does not manage are ignored (return NULL). Public:// attachments
  * never reach this hook, they are served directly by the web server.
  *

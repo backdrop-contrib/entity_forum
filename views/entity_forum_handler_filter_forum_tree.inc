@@ -23,10 +23,8 @@ class entity_forum_handler_filter_forum_tree extends views_handler_filter_in_ope
     }
     module_load_include('inc', 'entity_forum', 'entity_forum.admin');
     $options = entity_forum_forum_options(NULL, TRUE);
-    if (!entity_forum_user_sees_private()) {
-      foreach (entity_forum_private_forum_ids() as $forum_id) {
-        unset($options[$forum_id]);
-      }
+    foreach (entity_forum_hidden_forum_ids() as $forum_id) {
+      unset($options[$forum_id]);
     }
     $this->value_options = $options;
     return $options;

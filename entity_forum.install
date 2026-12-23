@@ -435,6 +435,22 @@ function entity_forum_update_1002() {
 }
 
 /**
+ * Adds the roles that may view a private forum (view_roles).
+ *
+ * Existing private forums start empty, so the "View private Entity Forums"
+ * permission goes on deciding who sees them.
+ */
+function entity_forum_update_1003() {
+  if (!db_field_exists('entity_forum_forum', 'view_roles')) {
+    db_add_field('entity_forum_forum', 'view_roles', array(
+      'type' => 'text',
+      'not null' => FALSE,
+      'description' => 'For a private forum: the roles that may view it, machine names separated by commas. Empty = every role with the "view private entity forum" permission.',
+    ));
+  }
+}
+
+/**
  * Implements hook_schema().
  */
 function entity_forum_schema() {
@@ -499,6 +515,11 @@ function entity_forum_schema() {
         'not null' => TRUE,
         'default' => 'public',
         'description' => 'Visibility of the forum: public or private.',
+      ),
+      'view_roles' => array(
+        'type' => 'text',
+        'not null' => FALSE,
+        'description' => 'For a private forum: the roles that may view it, machine names separated by commas. Empty = every role with the "view private entity forum" permission.',
       ),
       'weight' => array(
         'type' => 'int',

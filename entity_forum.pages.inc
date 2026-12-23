@@ -109,11 +109,11 @@ function entity_forum_forum_page($forum) {
   // Sub-forums, if any: full rows with topic/post counts and last
   // activity (rolled up to include their own sub-forums), matching the
   // forums index rather than a plain bullet list.
-  $subforums = db_query('SELECT forum_id, title, description, description_format, visibility, icon_fid, icon_style FROM {entity_forum_forum} WHERE parent_id = :id AND status = 1 AND listed = 1 ORDER BY weight, title', array(':id' => $forum->id()))->fetchAll();
+  $subforums = db_query('SELECT forum_id, title, description, description_format, visibility, view_roles, icon_fid, icon_style FROM {entity_forum_forum} WHERE parent_id = :id AND status = 1 AND listed = 1 ORDER BY weight, title', array(':id' => $forum->id()))->fetchAll();
   $counts = entity_forum_forum_counts();
   $subforum_rows = array();
   foreach ($subforums as $subforum) {
-    if ($subforum->visibility === 'private' && !entity_forum_user_sees_private()) {
+    if ($subforum->visibility === 'private' && !entity_forum_user_sees_private_forum($subforum->view_roles)) {
       continue;
     }
     $title = l($subforum->title, entity_forum_forum_path($subforum->forum_id));

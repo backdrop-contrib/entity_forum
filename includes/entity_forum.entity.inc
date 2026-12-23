@@ -84,6 +84,17 @@ class EntityForumForum extends Entity {
   public $visibility = 'public';
 
   /**
+   * Roles that may view a private forum, machine names separated by commas.
+   *
+   * Empty = everyone with 'view private entity forum'. Read it through
+   * entity_forum_view_roles(); decide access with
+   * entity_forum_user_sees_private_forum().
+   *
+   * @var string
+   */
+  public $view_roles = '';
+
+  /**
    * Sort order in forum listings (lower first).
    * @var int
    */

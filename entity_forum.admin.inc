@@ -178,10 +178,28 @@ function entity_forum_forum_form($form, &$form_state, $forum = NULL) {
     '#title' => t('Visibility'),
     '#options' => array(
       'public' => t('Public'),
-      'private' => t('Private (requires the "View private Entity Forums" permission)'),
+      'private' => t('Private'),
     ),
     '#default_value' => $forum->visibility,
   );
+  // Anonymous is left out: a forum everybody may see is a public one.
+  $role_options = array_diff_key(user_roles(FALSE), array(BACKDROP_ANONYMOUS_ROLE => TRUE));
+  $view_roles = entity_forum_view_roles($forum->view_roles);
+  $form['view_roles'] = array(
+    '#type' => 'checkboxes',
+    '#title' => t('Roles that may view this forum'),
+    '#description' => t('Leave all unticked to show the forum to every role with the "View private Entity Forums" permission. Tick one or more and only those roles see it, whatever that permission says. Forum administrators always see every forum.'),
+    '#options' => array_map('check_plain', $role_options),
+    '#default_value' => array_intersect($view_roles, array_keys($role_options)),
+    '#states' => array(
+      'visible' => array(
+        ':input[name="visibility"]' => array('value' => 'private'),
+      ),
+    ),
+  );
+  if ($missing = array_diff($view_roles, array_keys($role_options))) {
+    $form['view_roles']['#description'] .= ' <strong>' . t('This forum names a role that no longer exists (@roles). Saving this form removes it: if nothing else is ticked, the forum opens to the permission above.', array('@roles' => implode(', ', $missing))) . '</strong>';
+  }
   $form['weight'] = array(
     '#type' => 'number',
     '#title' => t('Weight'),
@@ -310,6 +328,9 @@ function entity_forum_forum_form_submit($form, &$form_state) {
   $forum->icon_style = $values['icon_style'];
   $forum->parent_id = (int) $values['parent_id'];
   $forum->visibility = $values['visibility'];
+  $forum->view_roles = $values['visibility'] === 'private'
+    ? implode(',', array_keys(array_filter($values['view_roles'])))
+    : '';
   $forum->weight = (int) $values['weight'];
   $forum->status = (int) $values['status'];
   $forum->listed = (int) !empty($values['listed']);

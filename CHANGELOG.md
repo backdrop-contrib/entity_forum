@@ -4,6 +4,15 @@ Notable changes per release. The unreleased section accumulates change
 summaries between pushes and doubles as the text for commit / release
 descriptions.
 
+## 1.2.0 (unreleased)
+
+### Added
+- A private forum can name the roles that may view it ("Roles that may view
+  this forum" on the forum form), so one site can have a members' forum and a
+  committee forum. Its topics, replies, search results and private
+  attachments follow. With no role ticked, the "View private Entity Forums"
+  permission decides, as before. Update 1003 adds the column.
+
 ## 1.1.0 (2026-11-10)
 
 Git tag: `1.x-1.1.0`.
